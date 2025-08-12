@@ -9,6 +9,10 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Upload, Download, RotateCcw, Palette, Sparkles, ImageIcon } from "lucide-react"
 import Image from "next/image"
+import { BackgroundRemovalProcessor } from "@/components/background-removal-processor"
+import { ImageComparison } from "@/components/image-comparison"
+import { BackgroundRemovalResult } from "@/lib/background-removal"
+import { useImageExport } from "@/hooks/use-image-export"
 
 const backgroundOptions = [
   { id: "none", name: "Transparent", preview: "transparent", color: "transparent" },
@@ -193,11 +197,30 @@ const backgroundOptions = [
 
 export default function PhotoEditor() {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null)
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null)
   const [processedImage, setProcessedImage] = useState<string | null>(null)
   const [selectedBackground, setSelectedBackground] = useState("none")
   const [isProcessing, setIsProcessing] = useState(false)
+  const [processingError, setProcessingError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  // Enhanced export functionality
+  const {
+    isExporting,
+    progress: exportProgress,
+    error: exportError,
+    exportWithBackground,
+    exportTransparent,
+    clearError: clearExportError,
+  } = useImageExport({
+    onSuccess: (result) => {
+      console.log('Export successful:', result)
+    },
+    onError: (error) => {
+      console.error('Export failed:', error)
+    },
+  })
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -206,32 +229,38 @@ export default function PhotoEditor() {
       reader.onload = (e) => {
         const result = e.target?.result as string
         setUploadedImage(result)
+        setUploadedFile(file)
         setProcessedImage(null)
+        setProcessingError(null)
       }
       reader.readAsDataURL(file)
     }
   }
 
-  const removeBackground = async () => {
-    if (!uploadedImage) return
-
-    setIsProcessing(true)
-
-    // Simulate background removal processing
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-
-    // In a real app, you would call an AI service like remove.bg or similar
-    // For demo purposes, we'll just use the original image
-    setProcessedImage(uploadedImage)
+  const handleBackgroundRemovalComplete = (result: BackgroundRemovalResult) => {
+    if (result.success && result.processedImageUrl) {
+      setProcessedImage(result.processedImageUrl)
+      setProcessingError(null)
+    }
     setIsProcessing(false)
+  }
+
+  const handleBackgroundRemovalError = (error: string) => {
+    setProcessingError(error)
+    setIsProcessing(false)
+  }
+
+  const handleProcessingStart = () => {
+    setIsProcessing(true)
+    setProcessingError(null)
   }
 
   const applyBackground = (backgroundId: string) => {
     setSelectedBackground(backgroundId)
   }
 
-  const downloadImage = () => {
-    if (!processedImage || !canvasRef.current) return
+  const downloadImage = async () => {
+    if (!processedImage) return
 
     const canvas = canvasRef.current
     const ctx = canvas.getContext("2d")
@@ -309,10 +338,36 @@ export default function PhotoEditor() {
     img.src = processedImage
   }
 
+  const downloadImageNew = async () => {
+    if (!processedImage) return
+
+    const selectedBg = backgroundOptions.find((bg) => bg.id === selectedBackground)
+    if (!selectedBg) return
+
+    try {
+      if (selectedBg.id === "none") {
+        // Export transparent image
+        await exportTransparent(processedImage, {
+          filename: 'profile-photo-transparent'
+        })
+      } else {
+        // Export with background
+        await exportWithBackground(processedImage, selectedBg, {
+          filename: 'profile-photo'
+        })
+      }
+    } catch (error) {
+      console.error('Download failed:', error)
+    }
+  }
+
   const resetEditor = () => {
     setUploadedImage(null)
+    setUploadedFile(null)
     setProcessedImage(null)
     setSelectedBackground("none")
+    setProcessingError(null)
+    setIsProcessing(false)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
     }
@@ -363,31 +418,56 @@ export default function PhotoEditor() {
                         />
                       </div>
 
-                      <Button onClick={removeBackground} disabled={isProcessing} className="w-full">
-                        {isProcessing ? (
-                          <>
-                            <Sparkles className="w-4 h-4 mr-2 animate-spin" />
-                            Removing Background...
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4 mr-2" />
-                            Remove Background
-                          </>
-                        )}
-                      </Button>
+                      <BackgroundRemovalProcessor
+                        imageFile={uploadedFile}
+                        onStart={handleProcessingStart}
+                        onComplete={handleBackgroundRemovalComplete}
+                        onError={handleBackgroundRemovalError}
+                        disabled={isProcessing}
+                        enableFallback={true}
+                        showErrorDetails={false}
+                      />
                     </div>
                   )}
                 </div>
               </CardContent>
             </Card>
 
-            {processedImage && (
+            {uploadedImage && (
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <ImageIcon className="w-5 h-5" />
-                    Preview
+                    {processedImage ? "Comparison" : "Preview"}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {processedImage ? (
+                    <ImageComparison
+                      originalImage={uploadedImage}
+                      processedImage={processedImage}
+                      showLabels={true}
+                    />
+                  ) : (
+                    <div className="relative aspect-square max-w-sm mx-auto bg-gray-100 rounded-lg overflow-hidden">
+                      <Image
+                        src={uploadedImage || "/placeholder.svg"}
+                        alt="Uploaded photo"
+                        fill
+                        className="object-cover"
+                      />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {processedImage && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Palette className="w-5 h-5" />
+                    Final Preview
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -402,7 +482,7 @@ export default function PhotoEditor() {
                   >
                     <Image
                       src={processedImage || "/placeholder.svg"}
-                      alt="Processed photo"
+                      alt="Processed photo with selected background"
                       fill
                       className="object-cover"
                     />
@@ -420,7 +500,12 @@ export default function PhotoEditor() {
                   <Palette className="w-5 h-5" />
                   Background Options
                 </CardTitle>
-                <CardDescription>Choose a background for your profile photo</CardDescription>
+                <CardDescription>
+                  {!processedImage 
+                    ? "Remove background first to apply custom backgrounds"
+                    : "Choose a background for your profile photo"
+                  }
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <Tabs defaultValue="solid" className="w-full">
@@ -438,10 +523,15 @@ export default function PhotoEditor() {
                           <button
                             key={bg.id}
                             onClick={() => applyBackground(bg.id)}
+                            disabled={!processedImage || isProcessing}
                             className={`p-3 rounded-lg border-2 transition-all ${
                               selectedBackground === bg.id
                                 ? "border-blue-500 ring-2 ring-blue-200"
                                 : "border-gray-200 hover:border-gray-300"
+                            } ${
+                              !processedImage || isProcessing 
+                                ? "opacity-50 cursor-not-allowed" 
+                                : ""
                             }`}
                           >
                             <div
@@ -467,10 +557,15 @@ export default function PhotoEditor() {
                           <button
                             key={bg.id}
                             onClick={() => applyBackground(bg.id)}
+                            disabled={!processedImage || isProcessing}
                             className={`p-3 rounded-lg border-2 transition-all ${
                               selectedBackground === bg.id
                                 ? "border-blue-500 ring-2 ring-blue-200"
                                 : "border-gray-200 hover:border-gray-300"
+                            } ${
+                              !processedImage || isProcessing 
+                                ? "opacity-50 cursor-not-allowed" 
+                                : ""
                             }`}
                           >
                             <div className="w-full h-12 rounded mb-2" style={{ background: bg.color }} />
@@ -488,10 +583,15 @@ export default function PhotoEditor() {
                           <button
                             key={bg.id}
                             onClick={() => applyBackground(bg.id)}
+                            disabled={!processedImage || isProcessing}
                             className={`p-3 rounded-lg border-2 transition-all ${
                               selectedBackground === bg.id
                                 ? "border-blue-500 ring-2 ring-blue-200"
                                 : "border-gray-200 hover:border-gray-300"
+                            } ${
+                              !processedImage || isProcessing 
+                                ? "opacity-50 cursor-not-allowed" 
+                                : ""
                             }`}
                           >
                             <div
@@ -516,11 +616,49 @@ export default function PhotoEditor() {
                   <CardTitle>Actions</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <Button onClick={downloadImage} className="w-full">
+                  {exportProgress && (
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span>{exportProgress.message}</span>
+                        <span>{exportProgress.progress}%</span>
+                      </div>
+                      <div className="w-full bg-gray-200 rounded-full h-2">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                          style={{ width: `${exportProgress.progress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  
+                  {exportError && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                      <p className="text-sm text-red-600">{exportError}</p>
+                      <Button 
+                        onClick={clearExportError}
+                        variant="outline"
+                        size="sm"
+                        className="mt-2"
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
+                  )}
+
+                  <Button 
+                    onClick={downloadImageNew} 
+                    disabled={isProcessing || isExporting}
+                    className="w-full"
+                  >
                     <Download className="w-4 h-4 mr-2" />
-                    Download Photo
+                    {isExporting ? 'Exporting...' : 'Download Photo'}
                   </Button>
-                  <Button onClick={resetEditor} variant="outline" className="w-full bg-transparent">
+                  <Button 
+                    onClick={resetEditor} 
+                    variant="outline" 
+                    disabled={isProcessing || isExporting}
+                    className="w-full bg-transparent"
+                  >
                     <RotateCcw className="w-4 h-4 mr-2" />
                     Start Over
                   </Button>

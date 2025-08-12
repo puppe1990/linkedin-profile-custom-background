@@ -1,92 +1,138 @@
-# Profile Photo Editor
+## Profile Photo Editor
 
-A modern web application for creating professional profile photos with AI-powered background removal and custom background options.
+Create professional, platform-ready profile photos in your browser. This app removes backgrounds with AI and lets you apply clean solid colors, gradients, or subtle patterns—ideal for LinkedIn and other professional profiles.
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/usedotted/v0-remove-background)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.dev-black?style=for-the-badge)](https://v0.dev/chat/projects/klEtEQtEvAA)
+### Highlights
+- **AI background removal** with Remove.bg (primary) and optional Clipdrop fallback
+- **Live preview and comparison** to verify results quickly
+- **Multiple backgrounds**: transparent, solid, 25+ gradients, and a pattern
+- **High‑quality export**: transparent PNG or with selected background
+- **Accessible UI** built with shadcn/ui on top of Radix primitives
 
-## Features
+### Stack
+- Next.js 15 (App Router) + React 19 + TypeScript
+- Tailwind CSS + shadcn/ui + Radix UI
+- Vitest + Testing Library + jsdom
 
-- **AI Background Removal** - Automatically remove backgrounds with precision
-- **Custom Backgrounds** - Choose from solid colors, gradients, and patterns
-- **Real-time Preview** - See changes instantly as you edit
-- **High-Quality Export** - Download photos in high resolution
-- **Professional Results** - Perfect for LinkedIn, resumes, and social media
+---
 
-## Tech Stack
-
-- **Next.js 15** with App Router
-- **React 19** with TypeScript
-- **Tailwind CSS** for styling
-- **shadcn/ui** component library
-- **Radix UI** for accessibility
-- **Lucide React** for icons
-
-## Getting Started
+## Quick start
 
 ### Prerequisites
+- Node.js 18+
+- npm, pnpm, or yarn
 
-- Node.js 18+ or compatible runtime
-- npm, yarn, or pnpm
-
-### Installation
-
+### 1) Clone and install
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd profile-photo-editor
-
-# Install dependencies
+git clone <your-repo-url>
+cd linkedin-profile-custom-background-main
 npm install
+```
 
-# Start development server
+### 2) Configure environment
+Create `.env.local` in the project root:
+```bash
+# Primary service (recommended)
+NEXT_PUBLIC_REMOVEBG_API_KEY=your_removebg_api_key
+
+# Optional fallback service
+NEXT_PUBLIC_CLIPDROP_API_KEY=your_clipdrop_api_key
+```
+Notes:
+- At least one API key is required.
+- These are public runtime variables. For production, consider a server‑side proxy if you need to keep keys private.
+
+### 3) Run
+```bash
 npm run dev
 ```
+Open http://localhost:3000.
 
-Open [http://localhost:3000](http://localhost:3000) to view the application.
-
-### Available Scripts
-
-```bash
-npm run dev      # Start development server
-npm run build    # Build for production
-npm run start    # Start production server
-npm run lint     # Run ESLint
-```
+---
 
 ## Usage
+1) Upload a photo (JPG/PNG/WebP, up to 12MB)
+2) Click “Remove background”
+3) Choose a background (transparent/solid/gradient/pattern)
+4) Preview or compare before/after
+5) Download as PNG (transparent or with the selected background)
 
-1. **Upload Photo** - Click "Browse" or drag and drop an image
-2. **Remove Background** - Click "Remove Background" to process with AI
-3. **Choose Background** - Select from solid colors, gradients, or patterns
-4. **Preview** - See your photo with the new background in real-time
-5. **Download** - Export your professional profile photo
+---
 
-## Project Structure
-
+## Scripts
+```bash
+npm run dev       # Start dev server
+npm run build     # Build for production
+npm run start     # Start production server
+npm run lint      # Run ESLint
+npm run test      # Run tests (Vitest)
+npm run test:run  # Run tests in CI mode
+npm run test:ui   # Open Vitest UI
 ```
-├── app/                    # Next.js App Router pages
-├── components/             # React components
-│   └── ui/                # shadcn/ui components
-├── lib/                   # Utility functions
-├── hooks/                 # Custom React hooks
-└── public/                # Static assets
+
+---
+
+## Configuration and services
+Background removal is provided by `lib/background-removal`:
+- Primary: Remove.bg (`NEXT_PUBLIC_REMOVEBG_API_KEY`)
+- Optional fallback: Clipdrop (`NEXT_PUBLIC_CLIPDROP_API_KEY`)
+
+Key options (see `lib/background-removal/config.ts`):
+- `maxFileSize`: 12MB
+- `supportedFormats`: JPEG, PNG, WebP
+- `timeout`: 30s
+- `retryAttempts`: 3
+- `enableFallback`: true
+
+You can integrate at a lower level via the service layer or use the built‑in UI (`components/background-removal-processor`).
+
+Security note: `NEXT_PUBLIC_*` variables are exposed to the client. Use a serverless function or backend proxy if you must keep API keys secret in production.
+
+---
+
+## Project structure
+```
+app/                      # App Router entry points and layout
+components/               # UI and feature components (shadcn/ui under components/ui)
+hooks/                    # Custom hooks (e.g., image export)
+lib/background-removal/   # Background removal core (config, services, errors, validation)
+public/                   # Static assets
+test/                     # Vitest tests (accessibility, e2e, integration, performance)
 ```
 
-## Development
+---
 
-This project uses modern React patterns and follows accessibility best practices:
+## Testing
+```bash
+npm run test       # Run the full test suite
+npm run test:ui    # Debug tests in an interactive UI
+```
+Tests run in a jsdom environment with Testing Library. See `vitest.config.ts` and `test/setup.ts`.
 
-- **Client Components** - Uses `"use client"` for interactive features
-- **TypeScript** - Full type safety throughout the application
-- **Responsive Design** - Mobile-first approach with Tailwind CSS
-- **Accessibility** - Built on Radix UI primitives
+---
 
-## Deployment
+## Troubleshooting
+- "No API keys found": Add `.env.local` and restart the dev server. Ensure variable names are exact.
+- "Invalid/expired key": Verify your Remove.bg/Clipdrop account and quota.
+- Timeouts: Try smaller images or increase `timeout` in config.
+- File too large: Keep under 12MB or adjust `maxFileSize`.
+- Rate limited: Wait for quota to reset or add fallback service.
 
-The application is automatically deployed to Vercel and synced with v0.dev for continuous development.
+Test your Remove.bg key directly:
+```bash
+curl -X POST https://api.remove.bg/v1.0/removebg \
+  -H "X-Api-Key: YOUR_API_KEY" \
+  -F "image_file=@test-image.jpg" \
+  -F "size=auto"
+```
 
-## Contributing
+---
 
-This project is generated and maintained through [v0.dev](https://v0.dev). Continue development at:
-**[https://v0.dev/chat/projects/klEtEQtEvAA](https://v0.dev/chat/projects/klEtEQtEvAA)**
+## Acknowledgements
+- Remove.bg and Clipdrop for background removal APIs
+- shadcn/ui and Radix UI for accessible components
+
+---
+
+## License
+No license file is provided in this repository.
